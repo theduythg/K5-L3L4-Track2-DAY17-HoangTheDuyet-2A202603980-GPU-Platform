@@ -1,0 +1,69 @@
+# Section 3 · machine-readable half of the design. The checker recomputes every number here.
+# Choices (by the student): LogiX-VN parcel classification, λ peak 300 req/s, peak/avg 3×, SLO p95 200 ms, T4 (g4dn.xlarge).
+# GPU-tier numbers and evidence are filled from results/s1.json and results/s2.json after Section 1 runs.
+app:
+  name: "LogiX-VN parcel image classifier"
+  one_line: "Camera at each sorting conveyor sends one parcel image; the service returns its class so the diverter routes the parcel"
+load:
+  peak_rps: 300
+  peak_to_avg: 3
+  slo_p95_ms: 200
+  assumption_why: "100 stations x ~3 parcels/s per conveyor at the morning/afternoon peak; average is ~1/3 of peak outside the two shift peaks"
+tiers:
+  - name: gateway
+    kind: Deployment
+    bound: io
+    load_share: 1.0
+    per_replica_rps: 250      # async server, mostly waiting on the queue/GPU tier (S2: async/threads ~7.9x on IO waits)
+    target_util: 0.7
+    replicas_peak: 2          # ceil(300 / (250 * 0.7)) = ceil(1.71) = 2
+    replicas_min: 2
+    latency_s: 0.15           # end-to-end time a request is held open in the gateway
+    in_flight: 45             # L = 300 * 0.15
+    cold_start_s: 5
+    scale_signal: concurrency
+    gpu: {type: none, per_replica: 0, sharing: none}
+  - name: queue
+    kind: managed
+    bound: io
+    load_share: 1.0
+    per_replica_rps: 20000    # managed Redis list push/pop
+    target_util: 0.5
+    replicas_peak: 1
+    replicas_min: 1
+    latency_s: 0.002
+    in_flight: 0.6            # 300 * 0.002
+    cold_start_s: 0
+    scale_signal: none
+    gpu: {type: none, per_replica: 0, sharing: none}
+  - name: gpu-inference
+    kind: Deployment
+    bound: gpu
+    load_share: 1.0
+    per_replica_rps: 0        # TODO from Section 1
+    target_util: 0.6
+    replicas_peak: 0          # TODO
+    replicas_min: 2
+    latency_s: 0              # TODO
+    in_flight: 0              # TODO
+    cold_start_s: 0           # TODO = T_cold
+    scale_signal: queue_depth
+    gpu: {type: T4, per_replica: 1, sharing: dedicated}
+evidence:
+  from_s1: {X_gpu_img_s: 0, T_cold_s: 0}                           # TODO copy from results/s1.json
+  from_s2: {queue_policy_p95_wait_s: 0, cpu_policy_p95_wait_s: 0}  # TODO copy from results/s2.json
+cost:
+  gpu_hour_usd: 0.526         # AWS g4dn.xlarge on-demand, us-east-1 (1 x T4 incl. VM)
+  gpu_hours_per_day_min: 0    # TODO
+  gpu_hours_per_day_peak: 0   # TODO
+  usd_per_1k_requests: 0      # TODO
+failure_modes:
+  - what: "A camera lens gets dirty or lighting changes at one station: images are valid but blurry, the model confidently mis-sorts"
+    detect: "per-station mean top-1 confidence and class distribution drift vs that station's 7-day baseline; diverter reject-bin rate"
+    respond: "route that station's low-confidence parcels (< 0.6) to the manual lane; alert site ops to clean/fix the camera"
+  - what: "Shift-start burst: queue depth grows faster than new GPU pods can warm up (cold start), conveyors stall"
+    detect: "queue depth and oldest-message age > 150 ms; pods Running but not Ready"
+    respond: "keep replicas_min warm before known shift peaks (scheduled pre-scale); gateway sheds to a slower 'hold parcel' mode instead of timing out"
+  - what: "A new model version is rolled out with a preprocessing mismatch (e.g. resize differs from training) and silently lowers accuracy"
+    detect: "shadow traffic: agreement of new vs current model on live images < 98% (same guard as Section 1 bench)"
+    respond: "canary 5% with automatic rollback when agreement or reject rate breaches; never roll more than one pod at a time (maxUnavailable 0)"

@@ -1,0 +1,81 @@
+# Tier 1 · ingest gateway (CPU, IO-bound): receives images from station cameras, validates,
+# pushes uint8 thumbnails to the queue, returns the class when the GPU tier answers.
+# Async server: Section 2 W3 showed async/threads reach ~8x on IO waits while processes pay spawn.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: parcel-gateway
+  namespace: logix-sorting
+  labels: {app: parcel-gateway, tier: ingest}
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: parcel-gateway}
+  template:
+    metadata:
+      labels: {app: parcel-gateway, tier: ingest}
+    spec:
+      containers:
+        - name: gateway
+          image: registry.example.com/logix/parcel-gateway:1.0.0
+          args: ["--max-inflight=256", "--queue=parcels-in", "--timeout-ms=180"]
+          ports:
+            - {name: http, containerPort: 8080}
+          resources:
+            requests: {cpu: 500m, memory: 512Mi}
+            limits:   {cpu: "1", memory: 1Gi}
+          readinessProbe:                       # ready only once the queue connection is up
+            httpGet: {path: /ready, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+---
+# Gateway scales on concurrent requests (in-flight), exported as a custom metric.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: parcel-gateway
+  namespace: logix-sorting
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: parcel-gateway}
+  minReplicas: 2
+  maxReplicas: 8
+  metrics:
+    - type: Pods
+      pods:
+        metric: {name: http_requests_in_flight}
+        target: {type: AverageValue, averageValue: "100"}
+---
+# GPU quota: the sorting team may use at most 12 T4; the ML team's training jobs borrow idle ones.
+apiVersion: kueue.x-k8s.io/v1beta1
+kind: ResourceFlavor
+metadata:
+  name: t4
+spec:
+  nodeLabels:
+    node.kubernetes.io/instance-type: g4dn.xlarge
+---
+apiVersion: kueue.x-k8s.io/v1beta1
+kind: ClusterQueue
+metadata:
+  name: logix-gpu
+spec:
+  namespaceSelector: {}
+  cohort: logix
+  resourceGroups:
+    - coveredResources: ["cpu", "memory", "nvidia.com/gpu"]
+      flavors:
+        - name: t4
+          resources:
+            - {name: cpu, nominalQuota: 64}
+            - {name: memory, nominalQuota: 256Gi}
+            - {name: nvidia.com/gpu, nominalQuota: 12}
+---
+apiVersion: kueue.x-k8s.io/v1beta1
+kind: LocalQueue
+metadata:
+  name: sorting
+  namespace: logix-sorting
+spec:
+  clusterQueue: logix-gpu

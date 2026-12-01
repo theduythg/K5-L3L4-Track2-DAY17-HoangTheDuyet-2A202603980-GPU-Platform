@@ -1,0 +1,34 @@
+# Scale the GPU tier on WORK WAITING (queue depth), not CPU.
+# Section 2 showed a CPU-based HPA never reacts for IO-/GPU-bound workers: a 100 % busy worker
+# shows low CPU while the queue grows. KEDA reads the Redis list length instead.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: parcel-classifier
+  namespace: logix-sorting
+spec:
+  scaleTargetRef:
+    name: parcel-classifier
+  minReplicaCount: 2          # keep headroom: λ·T_cold requests arrive while a new pod is cold
+  maxReplicaCount: 12         # bounded by the GPU quota in gpu-quota.yaml
+  pollingInterval: 5          # decide every 5 s, same cadence as the Section 2 policy
+  cooldownPeriod: 120         # scale-down waits longer than one cold start (avoid paying it twice)
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies:
+            - {type: Pods, value: 4, periodSeconds: 15}
+        scaleDown:
+          stabilizationWindowSeconds: 120
+          policies:
+            - {type: Pods, value: 1, periodSeconds: 60}
+  triggers:
+    - type: redis
+      metadata:
+        address: parcel-queue.logix-sorting.svc:6379
+        listName: parcels-in
+        # target backlog per replica ≈ what one replica clears in ~0.5 s at target utilisation
+        listLength: "60"
+        activationListLength: "5"

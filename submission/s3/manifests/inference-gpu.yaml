@@ -1,0 +1,80 @@
+# Tier 2 · GPU inference for LogiX-VN parcel classification (ResNet-18 from Section 1).
+# One T4 per replica (whole GPU: dedicated, no time-slicing). Pulls batches from the queue,
+# so it scales on queue depth (see autoscale-queue.yaml), not on CPU.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: parcel-classifier
+  namespace: logix-sorting
+  labels: {app: parcel-classifier, tier: inference}
+spec:
+  replicas: 2                      # = replicas_min; KEDA owns the count afterwards
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}   # never drop below capacity while rolling
+  selector:
+    matchLabels: {app: parcel-classifier}
+  template:
+    metadata:
+      labels: {app: parcel-classifier, tier: inference}
+    spec:
+      nodeSelector:
+        node.kubernetes.io/instance-type: g4dn.xlarge   # 1 × T4 16 GB
+      tolerations:
+        - {key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}
+      terminationGracePeriodSeconds: 30                  # finish the in-flight batch, ack, exit
+      containers:
+        - name: classifier
+          image: registry.example.com/logix/parcel-classifier:1.0.0
+          args: ["--precision=fp16", "--max-batch=64", "--max-wait-ms=20", "--queue=parcels-in"]
+          ports:
+            - {name: http, containerPort: 8080}
+            - {name: metrics, containerPort: 9090}
+          env:
+            - {name: MODEL_PATH, value: /models/resnet18-parcel-fp16.pt}
+            - {name: REDIS_ADDR, value: "parcel-queue.logix-sorting.svc:6379"}
+          resources:
+            requests: {cpu: "2", memory: 6Gi, nvidia.com/gpu: 1}
+            limits:   {cpu: "4", memory: 8Gi, nvidia.com/gpu: 1}
+          # Cold start = pull + load weights + CUDA context + warm-up batch (Section 1 T_cold).
+          # startupProbe gives it time; liveness does not kill a pod that is still loading.
+          startupProbe:
+            httpGet: {path: /ready, port: http}
+            periodSeconds: 2
+            failureThreshold: 60             # up to 120 s to become ready
+          # /ready returns 200 ONLY after the weights are on the GPU and one warm-up batch ran.
+          readinessProbe:
+            httpGet: {path: /ready, port: http}
+            periodSeconds: 5
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+            failureThreshold: 3
+          volumeMounts:
+            - {name: models, mountPath: /models, readOnly: true}
+      volumes:
+        - name: models
+          persistentVolumeClaim: {claimName: parcel-models}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: parcel-classifier
+  namespace: logix-sorting
+spec:
+  selector: {app: parcel-classifier}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+    - {name: metrics, port: 9090, targetPort: metrics}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: parcel-classifier
+  namespace: logix-sorting
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app: parcel-classifier}
