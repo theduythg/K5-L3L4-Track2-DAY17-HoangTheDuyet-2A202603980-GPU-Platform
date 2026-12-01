@@ -1,0 +1,45 @@
+{
+  "python": "3.11.9",
+  "ray": "2.60.1",
+  "w1": {
+    "tasks": 16,
+    "workers": 8,
+    "sequential_s": 1.7232740999897942,
+    "processpool_s": 0.8799581999774091,
+    "ray_init_s": 5.574889199982863,
+    "ray_cold_s": 4.213818500051275,
+    "ray_warm_s": 0.4521999999997206,
+    "speedup_processpool": 1.958359044820578,
+    "speedup_ray_cold": 0.40895783716570255,
+    "speedup_ray_warm": 3.810867094185889
+  },
+  "shard": {
+    "multiprocessing": {
+      "wall_s": 1.6728023000177927,
+      "processed_once": 6000,
+      "duplicates": 0,
+      "missing": 0,
+      "imbalance": 1.0233333333333334,
+      "per_worker": {
+        "0": 1535,
+        "1": 1474,
+        "2": 1464,
+        "3": 1527
+      }
+    },
+    "ray": {
+      "wall_s": 1.054712000011932,
+      "processed_once": 6000,
+      "duplicates": 0,
+      "missing": 0,
+      "imbalance": 1.0233333333333334,
+      "per_worker": {
+        "0": 1535,
+        "1": 1474,
+        "2": 1464,
+        "3": 1527
+      }
+    }
+  },
+  "time": 1796140647.039424
+}
