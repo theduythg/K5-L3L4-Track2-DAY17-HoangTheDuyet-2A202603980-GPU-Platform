@@ -1,0 +1,19 @@
+{
+  "python": "3.11.9",
+  "os": "Windows 10",
+  "machine": "AMD64",
+  "cpu_count": 8,
+  "node_hash": "13dca6fb643e",
+  "time": 1796134326.8351233,
+  "nvidia_smi": {
+    "name": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+    "driver": "591.66",
+    "memory": "6144 MiB",
+    "uuid_hash": "245ac7935811"
+  },
+  "torch": null,
+  "spawn_ok": true,
+  "io_ok": true,
+  "py_ok": true,
+  "suggested_n_workers": 8
+}
