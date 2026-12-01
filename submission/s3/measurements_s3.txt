@@ -1,0 +1,8 @@
+cold: import torch 2.42s | CUDA context 0.13s | load+prepare+first batch 2.98s | total 5.53s
+gpu batch   1:   9.05 ms/batch       110 img/s
+gpu batch   4:   7.34 ms/batch       545 img/s
+gpu batch   8:   6.53 ms/batch      1226 img/s
+gpu batch  16:   6.51 ms/batch      2456 img/s
+gpu batch  64:   6.30 ms/batch     10154 img/s
+cpu batch  16:    44.8 ms/batch      357 img/s  (8 threads)
+cpu batch  64:   133.1 ms/batch      481 img/s  (8 threads)

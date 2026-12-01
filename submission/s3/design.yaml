@@ -18,8 +18,8 @@ tiers:
     target_util: 0.7
     replicas_peak: 2          # ceil(300 / (250 * 0.7)) = ceil(1.71) = 2
     replicas_min: 2
-    latency_s: 0.15           # end-to-end time a request is held open in the gateway
-    in_flight: 45             # L = 300 * 0.15
+    latency_s: 0.05           # request held open while the GPU tier answers (~30 ms) + network
+    in_flight: 15             # L = 300 * 0.05
     cold_start_s: 5
     scale_signal: concurrency
     gpu: {type: none, per_replica: 0, sharing: none}
@@ -40,23 +40,23 @@ tiers:
     kind: Deployment
     bound: gpu
     load_share: 1.0
-    per_replica_rps: 0        # TODO from Section 1
-    target_util: 0.6
-    replicas_peak: 0          # TODO
-    replicas_min: 2
-    latency_s: 0              # TODO
-    in_flight: 0              # TODO
-    cold_start_s: 0           # TODO = T_cold
+    per_replica_rps: 8855     # S1 X_gpu (ResNet-18 fp16 + channels_last); assume T4 ~ RTX 3050 Laptop
+    target_util: 0.5
+    replicas_peak: 1          # ceil(300 / (8855 * 0.5)) = 1 -> compute fits on one GPU
+    replicas_min: 2           # deployed for N+1 availability (2 zones), not for compute
+    latency_s: 0.03           # <= 20 ms batching window + ~7 ms batch-64 p95 (S1 infer-batch-64) + transfer
+    in_flight: 9              # L = 300 * 0.03
+    cold_start_s: 40          # measured 5.5 s (import torch 2.4 + CUDA 0.13 + load/first batch 3.0) + ~35 s image pull (assumption)
     scale_signal: queue_depth
     gpu: {type: T4, per_replica: 1, sharing: dedicated}
 evidence:
-  from_s1: {X_gpu_img_s: 0, T_cold_s: 0}                           # TODO copy from results/s1.json
-  from_s2: {queue_policy_p95_wait_s: 0, cpu_policy_p95_wait_s: 0}  # TODO copy from results/s2.json
+  from_s1: {X_gpu_img_s: 8855.172329047844, T_cold_s: 0.4673311000224203}   # results/s1.json (tag channels-last)
+  from_s2: {queue_policy_p95_wait_s: 1.0, cpu_policy_p95_wait_s: 118.0}       # results/s2.json autoscale_*_sim
 cost:
   gpu_hour_usd: 0.526         # AWS g4dn.xlarge on-demand, us-east-1 (1 x T4 incl. VM)
-  gpu_hours_per_day_min: 0    # TODO
-  gpu_hours_per_day_peak: 0   # TODO
-  usd_per_1k_requests: 0      # TODO
+  gpu_hours_per_day_min: 48   # 2 x T4 x 24 h (N+1 floor)
+  gpu_hours_per_day_peak: 48  # peak still needs only 1 GPU of compute; the 2nd is redundancy
+  usd_per_1k_requests: 0.0029 # 48 GPU-h x $0.526 = $25.25/day over 100 req/s avg x 86 400 s = 8.64 M req/day
 failure_modes:
   - what: "A camera lens gets dirty or lighting changes at one station: images are valid but blurry, the model confidently mis-sorts"
     detect: "per-station mean top-1 confidence and class distribution drift vs that station's 7-day baseline; diverter reject-bin rate"
