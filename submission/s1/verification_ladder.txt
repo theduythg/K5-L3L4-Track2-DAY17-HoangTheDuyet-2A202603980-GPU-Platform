@@ -1,0 +1,14 @@
+$ nvidia-smi --query-gpu=name,driver_version,memory.total,compute_cap --format=csv
+name, driver_version, memory.total [MiB], compute_cap
+NVIDIA GeForce RTX 3050 6GB Laptop GPU, 591.66, 6144 MiB, 8.6
+
+$ python -c "import torch; ..."  (versions)
+torch 2.11.0+cu128 | cuda runtime 12.8 | cudnn 91900 | torchvision 0.26.0+cu128
+
+$ python -c "torch.cuda.is_available(), device, capability, arch list"
+True NVIDIA GeForce RTX 3050 6GB Laptop GPU (8, 6)
+compiled arch list: ['sm_75', 'sm_80', 'sm_86', 'sm_90', 'sm_100', 'sm_120']
+
+$ python: 4096x4096 fp32 + fp16 matmul on cuda
+torch.float32 ok, 3.8 TFLOPS checksum finite: True
+torch.float16 ok, 6.6 TFLOPS checksum finite: True
