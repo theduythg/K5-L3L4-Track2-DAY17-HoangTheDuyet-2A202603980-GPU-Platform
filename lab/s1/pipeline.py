@@ -102,4 +102,6 @@ def prepare_for_inference(model, device):
 
 @torch.no_grad()
 def infer_step(model, x):
-    return model(x)
+    # batch 256 is compute-bound: fp16 autocast uses the tensor cores (sm_86)
+    with torch.autocast(x.device.type, dtype=torch.float16):
+        return model(x)
