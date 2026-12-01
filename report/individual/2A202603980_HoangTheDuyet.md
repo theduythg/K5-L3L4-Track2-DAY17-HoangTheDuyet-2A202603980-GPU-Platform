@@ -7,7 +7,7 @@
 - Lớp: K5 · L3 · Track 2 · phòng H202
 - Email: _(điền)_
 - Link repo bài nộp: https://github.com/theduythg/K5-L3L4-Track2-DAY17-HoangTheDuyet-2A202603980-GPU-Platform
-- Ngày học Day17 theo lịch lớp: 30/11/2026
+- Ngày học Day17 theo lịch lớp: 01/12/2026
 - Môi trường S1 và laptop S2: **cùng một laptop** Windows 11, CPU 8 luồng (AMD64), GPU NVIDIA GeForce RTX 3050 6GB Laptop
   (sm_86, driver 591.66), Python 3.11.9, PyTorch 2.11.0+cu128 trong venv của repo.
 - Nguồn S1: **số đo GPU thật của tôi** (GPU local), không dùng fixture. `results/s1.json` có `valid: true`.
