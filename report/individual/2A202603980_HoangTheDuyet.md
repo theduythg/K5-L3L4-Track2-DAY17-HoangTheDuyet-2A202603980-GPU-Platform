@@ -59,7 +59,7 @@ dao động ±15% giữa các lần chạy do nhiệt độ GPU laptop; matrix S
   [gateway-and-quota.yaml](../../submission/s3/manifests/gateway-and-quota.yaml)
 - Đo thêm cho S3: [measure_s3.py](../../submission/s3/measure_s3.py) → [measurements_s3.txt](../../submission/s3/measurements_s3.txt).
 - Ứng dụng: phân loại ảnh kiện LogiX-VN, λ peak 300 req/s, peak/avg 3×, SLO p95 200 ms, T4. `python run.py s3 check`: 22/22.
-- Bonus: tự cài PyTorch CUDA trên GPU local kèm verification ladder (STACK.md + verification_ladder.txt).
+- Bonus: (1) tự cài PyTorch CUDA trên GPU local kèm verification ladder (STACK.md + verification_ladder.txt) — driver có sẵn, tôi cài PyTorch + CUDA runtime/cuDNN qua wheel; (2) **gloo all-reduce vs công thức ring**: [ALLREDUCE.md](../../submission/bonus/ALLREDUCE.md), lệnh `python submission/bonus/gloo_allreduce.py` → `results/bonus/gloo_allreduce.json`.
 
 ## 4. Quyết định kỹ thuật
 
